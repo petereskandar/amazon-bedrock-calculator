@@ -1,0 +1,68 @@
+{
+  "version": "1.0.0",
+  "last_updated": "2025-10-28",
+  "currency": "USD",
+  "note": "Prezzi ufficiali AWS Bedrock per regione eu-central-1",
+  
+  "llm": {
+    "model_name": "Claude Sonnet 4.5",
+    "model_id": "anthropic.claude-sonnet-4-5",
+    "pricing_unit": "per 1000 tokens",
+    "prices": {
+      "input_tokens": 0.0033,
+      "output_tokens": 0.0165,
+      "cache_write_tokens": 0.004125,
+      "cache_read_tokens": 0.00033
+    }
+  },
+  
+  "guardrails": {
+    "pricing_unit": "per 1000 text units (1 text unit = 1000 characters)",
+    "note": "Paghi per OGNI policy attiva. Es: 3 policies = 3× il costo",
+    "policies": {
+      "content_filters": {
+        "name": "Content Filters",
+        "description": "Hate, insults, sexual content, violence, etc.",
+        "price_per_1k_text_units": 0.15,
+        "enabled": true
+      },
+      "denied_topics": {
+        "name": "Denied Topics",
+        "description": "Custom topics to block",
+        "price_per_1k_text_units": 0.15,
+        "enabled": true
+      },
+      "prompt_attack": {
+        "name": "Prompt Attack Detection",
+        "description": "Jailbreak and prompt injection detection",
+        "price_per_1k_text_units": 0.15,
+        "enabled": false
+      },
+      "sensitive_info": {
+        "name": "Sensitive Information Filters",
+        "description": "PII/sensitive information redaction",
+        "price_per_1k_text_units": 0.10,
+        "enabled": false
+      },
+      "contextual_grounding": {
+        "name": "Contextual Grounding Check",
+        "description": "Grounding check (requires reference texts)",
+        "price_per_1k_text_units": 0.10,
+        "enabled": false
+      },
+      "automated_reasoning": {
+        "name": "Automated Reasoning Check",
+        "description": "Mathematical/logical reasoning validation",
+        "price_per_1k_text_units": 0.17,
+        "enabled": false
+      },
+      "word_filters": {
+        "name": "Word Filters (Profanity)",
+        "description": "Profanity and custom word blocking",
+        "price_per_1k_text_units": 0.0,
+        "enabled": true,
+        "note": "FREE"
+      }
+    }
+  }
+}
