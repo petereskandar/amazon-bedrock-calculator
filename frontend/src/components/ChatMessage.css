@@ -1,0 +1,665 @@
+.message {
+    margin-bottom: 20px;
+    animation: fadeIn 0.3s ease-in;
+}
+
+@keyframes fadeIn {
+    from {
+        opacity: 0;
+        transform: translateY(10px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.message-content {
+    max-width: 80%;
+    padding: 16px 20px;
+    border-radius: 16px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+}
+
+.user-message {
+    display: flex;
+    justify-content: flex-end;
+}
+
+.user-message .message-content {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: white;
+    border-bottom-right-radius: 4px;
+}
+
+.assistant-message {
+    display: flex;
+    justify-content: flex-start;
+}
+
+.assistant-message .message-content {
+    background-color: white;
+    border: 1px solid #e5e7eb;
+    border-bottom-left-radius: 4px;
+}
+
+/* Stile per messaggi di errore */
+.error-message .message-content {
+    background-color: #fef2f2;
+    border: 2px solid #ef4444;
+    border-left: 4px solid #dc2626;
+}
+
+.error-message .message-text {
+    color: #991b1b;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+}
+
+.error-message .message-role {
+    color: #dc2626;
+    font-weight: 600;
+}
+
+.message-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 8px;
+    font-size: 12px;
+    opacity: 0.8;
+}
+
+.message-role {
+    font-weight: 600;
+}
+
+.message-time {
+    font-size: 11px;
+}
+
+.message-text {
+    line-height: 1.6;
+    word-wrap: break-word;
+    white-space: pre-wrap;
+    position: relative;
+}
+
+.cursor-blink {
+    animation: blink 1s infinite;
+    margin-left: 2px;
+}
+
+@keyframes blink {
+
+    0%,
+    50% {
+        opacity: 1;
+    }
+
+    51%,
+    100% {
+        opacity: 0;
+    }
+}
+
+.message-metadata {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid rgba(0, 0, 0, 0.1);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-size: 12px;
+}
+
+.user-message .message-metadata {
+    border-top-color: rgba(255, 255, 255, 0.3);
+}
+
+.token-info,
+.guardrail-info {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.token-badge,
+.guardrail-badge-small {
+    background-color: rgba(102, 126, 234, 0.1);
+    padding: 4px 10px;
+    border-radius: 8px;
+    font-weight: 500;
+    display: inline-block;
+}
+
+.user-message .token-badge,
+.user-message .guardrail-badge-small {
+    background-color: rgba(255, 255, 255, 0.2);
+    color: white;
+}
+
+.token-details {
+    opacity: 0.7;
+    font-size: 11px;
+}
+
+.guardrail-action {
+    font-weight: 500;
+    font-size: 11px;
+}
+
+.guardrail-policies {
+    opacity: 0.7;
+    font-size: 11px;
+    font-style: italic;
+}
+
+.user-message .guardrail-policies {
+    color: rgba(255, 255, 255, 0.9);
+}
+
+.error-badge {
+    background-color: #ef4444;
+    color: white;
+    padding: 4px 10px;
+    border-radius: 8px;
+    font-size: 11px;
+    font-weight: 600;
+    display: inline-block;
+    margin-top: 8px;
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+    .message-content {
+        max-width: 90%;
+        padding: 12px 16px;
+    }
+}
+
+/* Guardrail Status Badges */
+.guardrail-blocked {
+    background-color: #fee2e2;
+    color: #dc2626;
+    padding: 4px 10px;
+    border-radius: 8px;
+    font-weight: 600;
+    font-size: 11px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    border: 1px solid #fecaca;
+}
+
+.guardrail-approved {
+    background-color: #dcfce7;
+    color: #16a34a;
+    padding: 4px 10px;
+    border-radius: 8px;
+    font-weight: 500;
+    font-size: 11px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    border: 1px solid #bbf7d0;
+}
+
+.user-message .guardrail-blocked {
+    background-color: rgba(254, 226, 226, 0.3);
+    color: #fecaca;
+    border-color: rgba(254, 202, 202, 0.5);
+}
+
+.user-message .guardrail-approved {
+    background-color: rgba(220, 252, 231, 0.2);
+    color: #bbf7d0;
+    border-color: rgba(187, 247, 208, 0.3);
+}
+
+/* Blocked Policies List */
+.blocked-policies-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-top: 8px;
+    padding: 8px;
+    background-color: rgba(220, 38, 38, 0.05);
+    border-radius: 6px;
+    border-left: 3px solid #dc2626;
+    width: 100%;
+}
+
+.user-message .blocked-policies-list {
+    background-color: rgba(254, 226, 226, 0.15);
+    border-left-color: #fecaca;
+}
+
+.blocked-label {
+    font-weight: 600;
+    font-size: 11px;
+    color: #991b1b;
+    margin-bottom: 4px;
+}
+
+.user-message .blocked-label {
+    color: #fecaca;
+}
+
+.blocked-policy-item {
+    font-size: 11px;
+    padding: 4px 8px;
+    background-color: white;
+    border-radius: 4px;
+    color: #991b1b;
+    font-weight: 500;
+    display: inline-block;
+    margin-right: 4px;
+    margin-bottom: 4px;
+}
+
+.user-message .blocked-policy-item {
+    background-color: rgba(255, 255, 255, 0.15);
+    color: #fecaca;
+}
+
+/* ============================================
+   MARKDOWN STYLING - Formattazione ultra-compatta
+   ============================================ */
+
+.markdown-body {
+    font-size: 14px;
+    line-height: 1.4;
+}
+
+/* Rimuovi margini extra da react-markdown */
+.markdown-body > *:first-child {
+    margin-top: 0 !important;
+}
+
+.markdown-body > *:last-child {
+    margin-bottom: 0 !important;
+}
+
+/* Headers ultra-compatti */
+.markdown-body h1 {
+    font-size: 1.25em;
+    font-weight: 700;
+    color: #1f2937;
+    margin: 0.5em 0 0.25em 0;
+    padding-bottom: 0.2em;
+    border-bottom: 2px solid #e5e7eb;
+    line-height: 1.2;
+}
+
+.user-message .markdown-body h1 {
+    color: white;
+    border-bottom-color: rgba(255, 255, 255, 0.3);
+}
+
+.markdown-body h2 {
+    font-size: 1.15em;
+    font-weight: 700;
+    color: #374151;
+    margin: 0.4em 0 0.2em 0;
+    padding-bottom: 0.15em;
+    border-bottom: 1px solid #e5e7eb;
+    line-height: 1.2;
+}
+
+.user-message .markdown-body h2 {
+    color: white;
+    border-bottom-color: rgba(255, 255, 255, 0.2);
+}
+
+.markdown-body h3 {
+    font-size: 1.05em;
+    font-weight: 600;
+    color: #4b5563;
+    margin: 0.3em 0 0.15em 0;
+    line-height: 1.2;
+}
+
+.user-message .markdown-body h3 {
+    color: rgba(255, 255, 255, 0.95);
+}
+
+/* Paragraphs ultra-compatti */
+.markdown-body p {
+    margin: 0.1em 0;
+    line-height: 1.4;
+    color: #374151;
+}
+
+.user-message .markdown-body p {
+    color: rgba(255, 255, 255, 0.95);
+}
+
+/* Liste ultra-compatte */
+.markdown-body ul,
+.markdown-body ol {
+    margin: 0.02em 0;
+    padding-left: 2em;
+    list-style-position: outside;
+}
+
+.markdown-body li {
+    margin: 0;
+    padding-left: 0.3em;
+    line-height: 1.3;
+    color: #374151;
+    display: list-item;
+}
+
+.user-message .markdown-body li {
+    color: rgba(255, 255, 255, 0.95);
+}
+
+/* Previeni che i paragrafi dentro li vadano a capo */
+.markdown-body li > p {
+    display: inline;
+    margin: 0;
+    line-height: 1.3;
+}
+
+/* Previeni che strong/em dentro li creino interruzioni */
+.markdown-body li > strong,
+.markdown-body li > em,
+.markdown-body li > code {
+    display: inline;
+}
+
+/* Se ci sono più paragrafi in un li, gestiscili meglio */
+.markdown-body li > p + p {
+    display: block;
+    margin-top: 0.1em;
+}
+
+.markdown-body ul {
+    list-style-type: disc;
+}
+
+.markdown-body ul ul {
+    list-style-type: circle;
+}
+
+.markdown-body ol {
+    list-style-type: decimal;
+}
+
+/* Fix per liste annidate */
+.markdown-body li > ul,
+.markdown-body li > ol {
+    margin-top: 0.05em;
+    margin-bottom: 0.05em;
+}
+
+/* Code inline ultra-compatto */
+.markdown-body code {
+    background-color: #f3f4f6;
+    color: #dc2626;
+    padding: 0.1em 0.3em;
+    border-radius: 3px;
+    font-family: 'Courier New', Courier, monospace;
+    font-size: 0.85em;
+    border: 1px solid #e5e7eb;
+}
+
+.user-message .markdown-body code {
+    background-color: rgba(255, 255, 255, 0.2);
+    color: white;
+    border-color: rgba(255, 255, 255, 0.3);
+}
+
+/* Code blocks ultra-compatti */
+.markdown-body pre {
+    background-color: #1f2937;
+    color: #f3f4f6;
+    padding: 0.5em;
+    border-radius: 4px;
+    overflow-x: auto;
+    margin: 0.3em 0;
+    border: 1px solid #374151;
+}
+
+.markdown-body pre code {
+    background: none;
+    border: none;
+    padding: 0;
+    color: inherit;
+    font-size: 0.85em;
+    line-height: 1.4;
+}
+
+.user-message .markdown-body pre {
+    background-color: rgba(0, 0, 0, 0.3);
+    border-color: rgba(255, 255, 255, 0.2);
+}
+
+/* Strong e Italic */
+.markdown-body strong {
+    font-weight: 700;
+    color: #111827;
+}
+
+.user-message .markdown-body strong {
+    color: white;
+}
+
+.markdown-body em {
+    font-style: italic;
+    color: #4b5563;
+}
+
+.user-message .markdown-body em {
+    color: rgba(255, 255, 255, 0.9);
+}
+
+/* Blockquotes ultra-compatti */
+.markdown-body blockquote {
+    border-left: 3px solid #667eea;
+    padding: 0.3em 0.5em;
+    margin: 0.3em 0;
+    background-color: #f9fafb;
+    border-radius: 3px;
+    color: #4b5563;
+}
+
+.user-message .markdown-body blockquote {
+    border-left-color: rgba(255, 255, 255, 0.5);
+    background-color: rgba(255, 255, 255, 0.1);
+    color: rgba(255, 255, 255, 0.9);
+}
+
+/* Tabelle ultra-compatte */
+.markdown-body table {
+    border-collapse: collapse;
+    width: 100%;
+    margin: 0.3em 0;
+    font-size: 0.95em;
+}
+
+.markdown-body table th,
+.markdown-body table td {
+    border: 1px solid #e5e7eb;
+    padding: 0.3em 0.5em;
+    text-align: left;
+}
+
+.markdown-body table th {
+    background-color: #f3f4f6;
+    font-weight: 600;
+}
+
+.user-message .markdown-body table th {
+    background-color: rgba(255, 255, 255, 0.2);
+}
+
+/* Horizontal Rule */
+.markdown-body hr {
+    border: none;
+    border-top: 1px solid #e5e7eb;
+    margin: 0.5em 0;
+}
+
+.user-message .markdown-body hr {
+    border-top-color: rgba(255, 255, 255, 0.3);
+}
+
+/* Links */
+.markdown-body a {
+    color: #667eea;
+    text-decoration: underline;
+}
+
+.markdown-body a:hover {
+    color: #764ba2;
+}
+
+.user-message .markdown-body a {
+    color: rgba(255, 255, 255, 0.95);
+}
+
+/* Sources Section */
+.sources-section {
+    margin-top: 12px;
+    padding: 12px;
+    background-color: rgba(59, 130, 246, 0.05);
+    border-left: 3px solid #3b82f6;
+    border-radius: 6px;
+}
+
+.sources-header {
+    font-weight: 600;
+    font-size: 12px;
+    color: #1e40af;
+    margin-bottom: 8px;
+}
+
+.sources-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.source-item {
+    padding: 8px;
+    background-color: white;
+    border-radius: 4px;
+    border: 1px solid rgba(59, 130, 246, 0.2);
+}
+
+.source-uri {
+    font-size: 11px;
+    font-weight: 600;
+    color: #3b82f6;
+    margin-bottom: 4px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.source-link {
+    color: #3b82f6;
+    text-decoration: none;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    padding: 2px 4px;
+    border-radius: 3px;
+    flex: 1;
+}
+
+.source-filename {
+    color: #3b82f6;
+    padding: 2px 4px;
+    flex: 1;
+    font-weight: 600;
+}
+
+.source-download-btn {
+    background: transparent;
+    color: #3b82f6;
+    border: none;
+    border-radius: 4px;
+    padding: 4px 8px;
+    font-size: 14px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.source-download-btn:hover {
+    background: rgba(59, 130, 246, 0.1);
+    transform: scale(1.1);
+}
+
+.source-download-btn:active {
+    transform: scale(0.95);
+}
+
+.source-link:hover {
+    color: #1e40af;
+    background-color: rgba(59, 130, 246, 0.1);
+    text-decoration: underline;
+}
+
+.source-link:active {
+    background-color: #10b981;
+    color: white;
+}
+
+.source-text {
+    font-size: 11px;
+    color: #64748b;
+    line-height: 1.4;
+}
+
+.user-message .sources-section {
+    background-color: rgba(147, 197, 253, 0.15);
+    border-left-color: #93c5fd;
+}
+
+.user-message .sources-header {
+    color: #dbeafe;
+}
+
+.user-message .source-item {
+    background-color: rgba(255, 255, 255, 0.1);
+    border-color: rgba(147, 197, 253, 0.3);
+}
+
+.user-message .source-uri {
+    color: #dbeafe;
+}
+
+.user-message .source-link {
+    color: #dbeafe;
+}
+
+.user-message .source-link:hover {
+    color: white;
+    background-color: rgba(147, 197, 253, 0.2);
+}
+
+.user-message .source-link:active {
+    background-color: #10b981;
+    color: white;
+}
+
+.user-message .source-filename {
+    color: #dbeafe;
+}
+
+.user-message .source-download-btn {
+    background: transparent;
+    color: #dbeafe;
+}
+
+.user-message .source-download-btn:hover {
+    background: rgba(147, 197, 253, 0.2);
+}
+
+.user-message .source-text {
+    color: rgba(255, 255, 255, 0.8);
+}
+
