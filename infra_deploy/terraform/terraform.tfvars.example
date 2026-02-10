@@ -1,0 +1,69 @@
+# ============================================================================
+# Terraform Variables - Example Configuration
+# ============================================================================
+# Copia questo file in terraform.tfvars e personalizza i valori
+
+# AWS Configuration
+# ⚠️  CRITICAL: aws_region DEVE corrispondere a AWS_REGION nel file .env!
+#     Se usi deploy-all.sh/ps1, questo valore viene sincronizzato automaticamente.
+#     Tutte le risorse (Knowledge Base, S3, OpenSearch, ECR, ECS) saranno create qui.
+aws_region  = "eu-central-1"
+environment = "dev"
+project_name = "claude-chatbot"
+
+# Networking - VPC Esistente
+vpc_id             = "vpc-xxxxxxxxxxxxxxxxx"  # TODO: Inserire VPC ID
+private_subnet_ids = [
+  "subnet-xxxxxxxxxxxxxxxxx",  # TODO: Subnet privata 1
+  "subnet-yyyyyyyyyyyyyyyyy",  # TODO: Subnet privata 2
+]
+
+# ALB Configuration
+alb_subnet_ids = [
+  "subnet-xxxxxxxxxxxxxxxxx",  # TODO: Subnet per ALB (private se interno)
+  "subnet-yyyyyyyyyyyyyyyyy",
+]
+alb_internal = true  # true = ALB interno, false = ALB pubblico
+
+# Security Groups Esistenti
+alb_security_group_id = "sg-xxxxxxxxxxxxxxxxx"  # TODO: Security Group ALB esistente
+# ecs_security_group_id = ""  # Opzionale: lasciare vuoto per crearlo automaticamente
+
+# IAM Role Esistente
+ecs_task_execution_role_name = "Maintainer"
+
+# Bedrock Configuration (Knowledge Base Pre-esistente)
+knowledge_base_id = "GNXAN9DF3R"
+guardrail_id      = "ifdyuyzhup0s"
+model_id          = "eu.anthropic.claude-sonnet-4-5-20250929-v1:0"
+
+# ECS Task Configuration
+backend_cpu           = 512   # 0.5 vCPU
+backend_memory        = 1024  # 1 GB
+backend_desired_count = 2
+
+frontend_cpu           = 256  # 0.25 vCPU
+frontend_memory        = 512  # 512 MB
+frontend_desired_count = 2
+
+# Container Images (opzionale, verranno usati gli ECR creati)
+# backend_image  = "123456789012.dkr.ecr.eu-central-1.amazonaws.com/claude-chatbot-backend:latest"
+# frontend_image = "123456789012.dkr.ecr.eu-central-1.amazonaws.com/claude-chatbot-frontend:latest"
+
+# ALB Protection
+enable_deletion_protection = false  # true in produzione
+
+# ============================================================================
+# Docker Build Configuration
+# ============================================================================
+
+# Path ASSOLUTO alla root del progetto (dove si trovano backend/ e frontend/)
+# Windows esempio: "C:/Users/eskandar/git/Building Blocks/AWS/building-blocks/Amazon Bedrock/amazon-bedrock-demo"
+# Linux esempio: "/home/user/git/amazon-bedrock-demo"
+# Mac esempio: "/Users/user/git/amazon-bedrock-demo"
+project_root = "INSERISCI_PATH_ASSOLUTO_QUI"
+
+# Sistema Operativo
+# true = Windows (usa PowerShell per build Docker)
+# false = Linux/Mac (usa bash per build Docker)
+is_windows = true
