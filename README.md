@@ -1,1043 +1,576 @@
-# Amazon Bedrock Claude Sonnet 4.5 - Chat Application
+# Guidance for Claude Code with Amazon Bedrock
 
-Un'applicazione completa con **backend FastAPI** e **frontend React** per interagire con **Amazon Bedrock Claude Sonnet 4.5** tramite chat streaming, con integrazione **Guardrails** e monitoraggio dei costi in tempo reale.
+This guidance provides enterprise deployment patterns for Claude Code with Amazon Bedrock using existing identity providers. Integrates with your IdP (Okta, Azure AD, Auth0, Cognito User Pools) for centralized access control, audit trails, and usage monitoring across your organization.
 
-## 📋 Indice
+## Key Features
 
-- [Caratteristiche](#-caratteristiche)
-- [Architettura](#-architettura)
-- [Prerequisiti](#-prerequisiti)
-- [Installazione](#-installazione)
-- [Configurazione](#️-configurazione)
-- [Avvio Applicazione](#-avvio-applicazione)
-- [Deploy su AWS](#️-deploy-su-aws-opzionale)
-- [Utilizzo CLI (Legacy)](#-utilizzo-cli-legacy)
-- [Funzionalità Guardrails](#️-funzionalità-guardrails)
-- [API Backend](#-api-backend)
-- [Struttura del Progetto](#-struttura-del-progetto)
-- [Monitoraggio Costi](#-monitoraggio-costi)
-- [Troubleshooting](#-troubleshooting)
+### For Organizations
 
-## ✨ Caratteristiche
+- **Enterprise IdP Integration**: Leverage existing OIDC identity providers (Okta, Azure AD, Auth0, etc.)
+- **Centralized Access Control**: Manage Claude Code access through your identity provider
+- **No API Key Management**: Eliminate the need to distribute or rotate long-lived credentials
+- **Usage Monitoring**: Optional CloudWatch dashboards for tracking usage and costs
+- **Multi-Region Support**: Configure which AWS regions users can access Bedrock in
+- **Multi-Partition Support**: Deploy to AWS Commercial or AWS GovCloud (US) regions
+- **Multi-Platform Support**: Windows, macOS (ARM & Intel), and Linux distributions
 
-### Backend (FastAPI)
-- **API REST con Streaming**: Endpoint per chat con streaming SSE (Server-Sent Events)
-- **Integrazione Claude Sonnet 4.5**: Accesso al modello più recente di Anthropic
-- **RAG (Retrieval Augmented Generation)** 🆕: Risposte basate su Knowledge Base personalizzata
-- **Guardrails AWS**: Content filtering integrato
-- **CORS configurato**: Pronto per frontend React
-- **Documentazione automatica**: Swagger UI disponibile
+### For End Users
 
-### Frontend (React)
-- **Chat UI moderna**: Interfaccia chatbot intuitiva e responsive
-- **Streaming in tempo reale**: Visualizzazione token-per-token delle risposte
-- **Toggle Knowledge Base** 🆕: Attiva/disattiva modalità RAG con un click
-- **Citazioni delle Fonti** 🆕: Visualizza documenti S3 utilizzati per generare le risposte
-- **Monitoraggio Costi Live**: Specchietto laterale con tracking dettagliato di:
-  - Costi LLM (input/output tokens)
-  - Costi Guardrail (input/output tokens)
-  - Storico completo delle interazioni
-  - Totali di sessione
-- **Design responsive**: Ottimizzato per desktop e mobile
+- **Seamless Authentication**: Log in with corporate credentials
+- **Automatic Credential Refresh**: No manual token management required
+- **AWS CLI/SDK Integration**: Works with any AWS tool or SDK
+- **Multi-Profile Support**: Manage multiple authentication profiles
+- **Cross-Platform**: Works on Windows, macOS, and Linux
 
-### CLI (Legacy)
-- **Modalità Interattiva**: Interfaccia terminale per test rapidi
-- **Scenari di Test Predefiniti**: Suite di test automatizzati
-- **Metriche Dettagliate**: Report completi su token usage e costi
+## Table of Contents
 
-## 🏗 Architettura
+1. [Quick Start](#quick-start)
+2. [Architecture Overview](#architecture-overview)
+3. [Prerequisites](#prerequisites)
+4. [AWS Partition Support](#aws-partition-support)
+5. [What Gets Deployed](#what-gets-deployed)
+6. [Monitoring and Operations](#monitoring-and-operations)
+7. [Per-User CloudWatch Monitoring with Application Inference Profiles](#per-user-cloudwatch-monitoring-with-application-inference-profiles)
+8. [Additional Resources](#additional-resources)
 
-```
-┌─────────────────┐      HTTP/SSE       ┌──────────────────┐
-│  React Frontend │ ◄─────────────────► │  FastAPI Backend │
-│   (Port 3000)   │                      │   (Port 8000)    │
-│                 │                      │                  │
-│ • Chat normale  │                      │ • /chat/stream   │
-│ • RAG mode 🆕   │                      │ • /chat/rag 🆕   │
-└─────────────────┘                      └────────┬─────────┘
-                                                  │
-                                                  │ AWS SDK
-                                                  │
-                                         ┌────────▼─────────┐
-                                         │  Amazon Bedrock  │
-                                         │ Claude Sonnet 4.5│
-                                         │   + Guardrails   │
-                                         └────────┬─────────┘
-                                                  │
-                                     ┌────────────┴──────────┐
-                                     │                       │
-                              ┌──────▼────────┐    ┌────────▼──────────┐
-                              │ Bedrock Agent │    │  Knowledge Base   │ 🆕
-                              │   Runtime     │    │   (RAG)           │
-                              └───────────────┘    └────────┬──────────┘
-                                                            │
-                                                  ┌─────────┴─────────┐
-                                                  │                   │
-                                         ┌────────▼────────┐  ┌──────▼──────┐
-                                         │ OpenSearch      │  │  S3 Bucket  │
-                                         │ Serverless      │  │  Documents  │
-                                         │ (Vector Search) │  │             │
-                                         └─────────────────┘  └─────────────┘
-```
+## Quick Start
 
-### Flusso RAG (Retrieval Augmented Generation) 🆕
+This guidance integrates Claude Code with your existing OIDC identity provider (Okta, Azure AD, Auth0, or Cognito User Pools) to provide federated access to Amazon Bedrock.
 
-Quando l'utente attiva la modalità Knowledge Base:
+### What You Need
 
-1. **User Query** → Frontend invia domanda a `/chat/rag`
-2. **Embedding** → Amazon Titan converte la domanda in vettore (1536 dimensioni)
-3. **Vector Search** → OpenSearch trova documenti rilevanti tramite FAISS
-4. **Context Retrieval** → Recupera top documenti da S3
-5. **Generation** → Claude genera risposta basata sui documenti trovati
-6. **Citations** → Frontend mostra le fonti utilizzate
+**Existing Identity Provider:**
+You must have an active OIDC provider with the ability to create application registrations. The guidance federates this IdP with AWS IAM to issue temporary credentials for Bedrock access.
 
-### Architettura AWS Deployment 🚀
+**AWS Environment:**
 
-Quando l'applicazione viene deployata su AWS, l'infrastruttura utilizza:
+- AWS account with IAM and CloudFormation permissions
+- Amazon Bedrock activated in target regions
+- Python 3.10+ development environment for deployment
 
-- **ECS Fargate**: Container orchestration per backend (Python/FastAPI) e frontend (React)
-- **Application Load Balancer**: Routing intelligente con path-based routing (`/api/*` → backend, `/` → frontend)
-- **ECR**: Registry privato per le immagini Docker
-- **VPC Endpoints**: Connettività privata con Bedrock senza traffico internet pubblico
-- **Security Groups**: Isolamento di rete e controllo accessi
+### What Gets Deployed
 
-![AWS Architecture](docs/bedrock_vpc_endpoints-Chatbot%20Architecture.jpg)
+The deployment creates:
 
-**Componenti chiave:**
-- ALB espone l'applicazione su porta 80/443
-- Backend e Frontend girano come ECS Tasks separati
-- VPC Endpoint Bedrock garantisce comunicazione privata e sicura
-- Knowledge Base integrata per modalità RAG
+- IAM OIDC Provider or Cognito Identity Pool for federation
+- IAM roles with scoped Bedrock access policies
+- Platform-specific installation packages (Windows, macOS, Linux)
+- Optional: OpenTelemetry monitoring infrastructure
 
-📖 **Guida deployment completa**: [infra_deploy/README.md](infra_deploy/README.md)
+**Deployment time:** 2-3 hours for initial setup including IdP configuration.
 
-## 🔧 Prerequisiti
+See [QUICK_START.md](QUICK_START.md) for complete step-by-step deployment instructions.
 
-### Account AWS
-- Account AWS attivo con accesso ad Amazon Bedrock
-- Accesso al modello **Claude Sonnet 4.5** abilitato nella tua regione
-- (Opzionale) Guardrail configurato in AWS Bedrock
-- (Opzionale) **Knowledge Base** configurata per modalità RAG 🆕
+## Architecture Overview
 
-### Credenziali AWS (Default Profile)
-Configura le credenziali AWS localmente con il **Default Profile**:
+This guidance uses Direct IAM OIDC federation as the recommended authentication pattern. This provides temporary AWS credentials with complete user attribution for audit trails and usage monitoring.
 
-```bash
-aws configure
-# AWS Access Key ID: YOUR_ACCESS_KEY
-# AWS Secret Access Key: YOUR_SECRET_KEY
-# Default region name: eu-central-1
-# Default output format: json
-```
+**Alternative:** Cognito Identity Pool is also supported for legacy IdP integrations. See [Deployment Guide](assets/docs/DEPLOYMENT.md) for comparison.
 
-Verifica configurazione:
-```bash
-aws sts get-caller-identity
-```
+### Authentication Flow (Direct IAM Federation)
 
-### Software
-- Python 3.8 o superiore
-- Node.js 16 o superiore
-- npm o yarn
-- pip (gestore pacchetti Python)
+![Architecture Diagram](assets/images/credential-flow-direct-diagram.png)
 
-## 📥 Installazione
+1. **User initiates authentication**: User requests access to Amazon Bedrock through Claude Code
+2. **OIDC authentication**: User authenticates with their OIDC provider and receives an ID token
+3. **Token submission to IAM**: Application sends the OIDC ID token to Amazon Cognito
+4. **IAM returns credentials**: AWS IAM validates and returns temporary AWS credentials
+5. **Access Amazon Bedrock**: Application uses the temporary credentials to call Amazon Bedrock
+6. **Bedrock response**: Amazon Bedrock processes the request and returns the response
 
-### 1. Clona o scarica il progetto
-```bash
-git clone <repository-url>
-cd amazon-bedrock-demo
-```
+## Prerequisites
 
-### 2. Setup Environment e Configurazione Base
+### For Deployment (IT Administrators)
 
-```bash
-# Copia il file .env di esempio
-cp .env.example .env
+**Software Requirements:**
 
-# Modifica .env con le tue credenziali AWS
-# Vedi sezione "Configurazione" per i dettagli
-```
+- Python 3.10-3.13
+- Poetry (dependency management)
+- AWS CLI v2
+- Git
 
-### 3. (Opzionale) Setup Knowledge Base per RAG 🆕
+**AWS Requirements:**
 
-Se vuoi utilizzare la funzionalità RAG con documentazione personalizzata:
+- AWS account with appropriate IAM permissions to create:
+  - CloudFormation stacks
+  - IAM OIDC Providers or Cognito Identity Pools
+  - IAM roles and policies
+  - (Optional) Amazon Elastic Container Service (Amazon ECS) tasks and Amazon CloudWatch dashboards
+  - (Optional) Amazon Athena, AWS Glue, AWS Lambda, and Amazon Data Firehose resources
+  - (Optional) AWS CodeBuild
+- Amazon Bedrock activated in target regions
 
-**Prima di iniziare:**
-- Verifica e aggiorna l'URL del repository da clonare nel file `.env`:
-  ```bash
-  GITLAB_REPO_URL=https://gitlab.alm.poste.it/hybridcloud/hybrid-core-technology/aws/landingzone
-  ```
-- Assicurati di avere accesso al repository e che sia raggiungibile (potrebbe richiedere VPN aziendale)
+**OIDC Provider Requirements:**
 
-**Setup automatico:**
-```bash
-cd knowledge-base-setup
-pip install -r requirements.txt
-python setup_knowledge_base.py
-cd ..
-```
+- Existing OIDC identity provider (Okta, Azure AD, Auth0, etc.)
+- Ability to create OIDC applications
+- Redirect URI support for `http://localhost:8400/callback`
 
-Lo script clonerà il repository, creerà tutte le risorse AWS necessarie (S3, OpenSearch, Knowledge Base) e aggiornerà automaticamente il file `.env` con il `KNOWLEDGE_BASE_ID`.
+### For End Users
 
-**Note importanti per la Knowledge Base:**
-- ⚠️ La prima esecuzione richiede **VPN aziendale** per clonare il repository GitLab
-- ✅ Esecuzioni successive **non richiedono VPN** (il repository è già locale)
-- ⏱️ L'ingestion dei documenti richiede **5-10 minuti**
-- 💰 Verifica i costi di OpenSearch Serverless e Titan Embeddings
+**Software Requirements:**
 
-### 4. Setup Backend
+- AWS CLI v2 (for credential process integration)
+- Claude Code installed
+- Web browser for SSO authentication
 
-```bash
-# Crea un ambiente virtuale Python (consigliato)
-python3 -m venv venv
-source venv/bin/activate  # Su Linux/Mac
-# oppure
-venv\Scripts\activate     # Su Windows
+**No AWS account required** - users authenticate through your organization's identity provider and receive temporary credentials automatically.
 
-# Installa le dipendenze del backend
-cd backend
-pip install -r requirements.txt
-cd ..
-```
+**No Python, Poetry, or Git required** - users receive pre-built installation packages from IT administrators.
 
-### 5. Setup Frontend
+### Supported AWS Regions
 
-```bash
-# Installa le dipendenze del frontend
-cd frontend
-npm install
-cd ..
-```
+The guidance can be deployed in any AWS region that supports:
 
-## ⚙️ Configurazione
+- IAM OIDC Providers or Amazon Cognito Identity Pools
+- Amazon Bedrock
+- (Optional) Amazon Elastic Container Service (Amazon ECS) tasks and Amazon CloudWatch dashboards
+- (Optional) Amazon Athena, AWS Glue, AWS Lambda, and Amazon Data Firehose resources
+- (Optional) AWS CodeBuild
 
-### 1. Configura il file `.env`
+Both AWS Commercial and AWS GovCloud (US) partitions are supported. See [AWS Partition Support](#aws-partition-support) for details.
 
-Il file `.env` dovrebbe già esistere se hai seguito i passi di installazione. Modifica i valori:
+### Cross-Region Inference
+
+Claude Code uses Amazon Bedrock's cross-region inference for optimal performance and availability. During setup, you can:
+
+- Select your preferred Claude model (Opus, Sonnet, Haiku)
+- Choose a cross-region profile (US, Europe, APAC) for optimal regional routing
+- Select a specific source region within your profile for model inference
+
+This automatically routes requests across multiple AWS regions to ensure the best response times and highest availability. Modern Claude models (3.7+) require cross-region inference for access.
+
+### Platform Support
+
+The authentication tools support all major platforms:
+
+| Platform | Architecture          | Build Method                | Installation |
+| -------- | --------------------- | --------------------------- | ------------ |
+| Windows  | x64                   | AWS CodeBuild (Nuitka)      | install.bat  |
+| macOS    | ARM64 (Apple Silicon) | Native (PyInstaller)        | install.sh   |
+| macOS    | Intel (x86_64)        | Cross-compile (PyInstaller) | install.sh   |
+| macOS    | Universal (both)      | Universal2 (PyInstaller)    | install.sh   |
+| Linux    | x86_64                | Docker (PyInstaller)        | install.sh   |
+| Linux    | ARM64                 | Docker (PyInstaller)        | install.sh   |
+
+**Build System:**
+
+The package builder automatically creates executables for all platforms using PyInstaller (macOS/Linux) and AWS CodeBuild with Nuitka (Windows). All builds create standalone executables - no Python installation required for end users.
+
+See [QUICK_START.md](QUICK_START.md#platform-builds) for detailed build configuration.
+
+## AWS Partition Support
+
+This guidance supports deployment across multiple AWS partitions with a single, unified codebase. The same CloudFormation templates and deployment process work seamlessly in both AWS Commercial and AWS GovCloud (US) regions.
+
+### Supported Partitions
+
+| Partition | Regions | Use Cases |
+|-----------|---------|-----------|
+| **AWS Commercial** (`aws`) | All regions where Bedrock is available | Standard commercial workloads |
+| **AWS GovCloud (US)** (`aws-us-gov`) | us-gov-west-1, us-gov-east-1 | US government agencies, contractors, and regulated workloads |
+
+### How It Works
+
+The guidance automatically detects the AWS partition at deployment time and configures resources appropriately:
+
+**Resource ARNs:**
+- CloudFormation uses the `${AWS::Partition}` pseudo-parameter
+- Automatically resolves to `aws` or `aws-us-gov`
+- Example: `arn:${AWS::Partition}:bedrock:*::foundation-model/*`
+
+**Service Principals:**
+- Cognito Identity service principals are partition-specific
+- Commercial: `cognito-identity.amazonaws.com`
+- GovCloud West: `cognito-identity-us-gov.amazonaws.com`
+- GovCloud East: `cognito-identity.us-gov-east-1.amazonaws.com`
+- IAM role trust policies automatically use the correct principal based on region
+
+**S3 Endpoints:**
+- Commercial: `s3.region.amazonaws.com`
+- GovCloud: `s3.region.amazonaws.com`
+
+### Deploying to AWS GovCloud
+
+Follow the same [Quick Start](#quick-start) instructions with your GovCloud credentials active. During `ccwb init`, select a GovCloud region (us-gov-west-1 or us-gov-east-1) and the wizard will automatically configure GovCloud-compatible models and endpoints.
+
+**GovCloud-Specific Considerations:**
+
+1. **Credentials:** GovCloud requires separate AWS credentials from commercial accounts
+2. **Model IDs:** GovCloud uses region-prefixed model IDs (e.g., `us-gov.anthropic.*`)
+3. **FIPS Endpoints:** Cognito hosted UI uses `{prefix}.auth-fips.{region}.amazoncognito.com`
+4. **Managed Login:** Branding must be created for each Cognito app client
+
+### Validation
+
+After deployment, verify the correct partition configuration:
 
 ```bash
-# Model ID - Claude Sonnet 4.5 (modello più recente)
-MODEL_ID="eu.anthropic.claude-sonnet-4-5-20250929-v1:0"
+# Check IAM role ARN uses correct partition
+aws iam get-role \
+  --role-name BedrockCognitoFederatedRole \
+  --region <region> \
+  --query 'Role.Arn'
 
-# Guardrail ID (opzionale)
-GUARDRAIL_ID="your-guardrail-id-here"
-GUARDRAIL_VERSION="DRAFT"
-
-AWS_REGION=eu-central-1
-
-# Knowledge Base Configuration (opzionale - popolato automaticamente da setup script) 🆕
-GITLAB_REPO_URL=https://gitlab.alm.poste.it/hybridcloud/hybrid-core-technology/aws/landingzone
-KB_NAME=LandingZone-Documentation-KB
-KNOWLEDGE_BASE_ID=  # Lascia vuoto, verrà popolato dallo script setup_knowledge_base.py
+# Expected ARN formats:
+# Commercial: arn:aws:iam::ACCOUNT:role/BedrockCognitoFederatedRole
+# GovCloud: arn:aws-us-gov:iam::ACCOUNT:role/BedrockCognitoFederatedRole
 ```
 
-### 2. Model ID disponibili
+### Backward Compatibility
 
-**Claude Sonnet 4.5** (Consigliato - Modello più recente):
-- `eu.anthropic.claude-sonnet-4-5-20250929-v1:0` (Europa - Frankfurt)
-- `us.anthropic.claude-sonnet-4-5-20250929-v1:0` (US - Cross-region)
+✅ **All changes are fully backward compatible**
 
-**Claude 3.5 Sonnet** (Versione precedente):
-- `anthropic.claude-3-5-sonnet-20241022-v2:0`
-- `anthropic.claude-3-5-sonnet-20240620-v1:0`
+- Existing commercial deployments continue to work without modification
+- CloudFormation updates can be applied to existing stacks
+- No changes to user-facing functionality
+- No data migration required
 
-**Claude 3 Sonnet**:
-- `anthropic.claude-3-sonnet-20240229-v1:0`
+## What Gets Deployed
 
-> 💡 **Nota**: Claude Sonnet 4.5 è il modello più recente e avanzato di Anthropic, con migliori capacità di ragionamento e comprensione del contesto.
+### Authentication Infrastructure
 
-### 3. Configurare Guardrails (Opzionale)
+The `ccwb deploy` command creates:
 
-I **Guardrails** in AWS Bedrock permettono di:
-- Filtrare contenuti dannosi o inappropriati
-- Bloccare informazioni sensibili (PII)
-- Applicare policy sui topic
-- Filtrare parole o frasi specifiche
+**IAM Resources:**
 
-**Per configurare un Guardrail:**
+- IAM OIDC Provider (for Direct IAM federation) or Cognito Identity Pool (for legacy IdP)
+- IAM role with trust relationship for federated access
+- IAM policies scoped to:
+  - Bedrock model invocation in configured regions
+  - CloudWatch metric publishing (if monitoring enabled)
 
-1. Vai alla console AWS Bedrock
-2. Naviga su **Guardrails** nel menu laterale
-3. Clicca su **Create guardrail**
-4. Configura le policy desiderate:
-   - **Content filters**: Hate, Insults, Sexual, Violence
-   - **Denied topics**: Topic da bloccare
-   - **Word filters**: Parole da filtrare
-   - **Sensitive information filters**: PII come email, numeri di carta di credito, ecc.
-5. Copia il **Guardrail ID** e inseriscilo nel file `.env`
+**User Distribution Packages:**
 
-## � Knowledge Base e RAG (Opzionale)
+- Platform-specific executables (Windows, macOS ARM64/Intel, Linux x64/ARM64)
+- Installation scripts that configure AWS CLI credential process
+- Pre-configured settings (OIDC provider, model selection, monitoring endpoints)
 
-### Cos'è il RAG?
+### Distribution Options (Optional)
 
-**RAG (Retrieval Augmented Generation)** combina:
-- **Retrieval**: Cerca documenti rilevanti nella tua Knowledge Base
-- **Generation**: Usa quei documenti come contesto per generare risposte accurate
+After building packages, you can share them with users in three ways:
 
-**Vantaggi:**
-- ✅ Risposte basate sui **tuoi dati** specifici (non conoscenza generica)
-- ✅ Informazioni **aggiornate** (basta aggiornare i documenti)
-- ✅ **Citazioni** delle fonti (tracciabilità)
-- ✅ Riduce le **allucinazioni** (risposte inventate)
+| Method                | Best For               | Authentication                 |
+| --------------------- | ---------------------- | ------------------------------ |
+| **Manual Sharing**    | Any size team          | None                           |
+| **Presigned S3 URLs** | Automated distribution | None                           |
+| **Landing Page**      | Self-service portal    | IdP (Okta/Azure/Auth0/Cognito) |
 
-### Setup Knowledge Base
+**Manual Sharing:** Zip the `dist/` folder and share via email or internal file sharing. No additional infrastructure required.
 
-Lo script `knowledge-base-setup/setup_knowledge_base.py` automatizza l'intero processo:
+**Presigned URLs:** Generate time-limited S3 URLs for direct downloads. Automated but requires S3 bucket setup.
 
-**Cosa fa lo script:**
+**Landing Page:** Self-service portal with IdP authentication, platform detection, and custom domain support. Full automation with compliance features.
 
-1. **Clone Repository** (solo prima esecuzione):
-   - Clona documentazione da GitLab
-   - ⚠️ Richiede VPN aziendale
+See [Distribution Comparison](assets/docs/distribution/comparison.md) for detailed setup guides.
 
-2. **Crea Bucket S3**:
-   - Nome: `bedrock-kb-landingzone-{timestamp}`
-   - Carica tutti i documenti dal repository
+### Monitoring Infrastructure (Optional)
 
-3. **Crea Ruolo IAM**:
-   - Permessi: Bedrock, S3, OpenSearch
-   - Nome: `BedrockKBRole-{timestamp}`
+Enable usage visibility with OpenTelemetry monitoring stack:
 
-4. **Crea OpenSearch Serverless**:
-   - Tipo: VECTORSEARCH
-   - Security policies (encryption, network, data access)
-   - Collection: `kb-collection-{timestamp}`
+**Components:**
 
-5. **Crea Indice Vettoriale**:
-   - Engine: FAISS con algoritmo HNSW
-   - Dimensioni: 1536 (Titan Embeddings)
-   - Nome: `bedrock-kb-index-{timestamp}`
+- VPC and networking resources (or use existing VPC)
+- ECS Fargate cluster running OpenTelemetry collector
+- Application Load Balancer for metric ingestion
+- CloudWatch dashboards with real-time usage metrics
+- DynamoDB for metrics aggregation
 
-6. **Crea Knowledge Base**:
-   - Modello embeddings: `amazon.titan-embed-text-v1`
-   - Chunking: Fixed-size (300 token, 20% overlap)
-   - Nome: `LandingZone-Documentation-KB`
+**Optional Analytics Add-On:**
 
-7. **Avvia Ingestion**:
-   - Processa tutti i documenti da S3
-   - Crea embeddings vettoriali
-   - Indicizza in OpenSearch
+- Kinesis Data Firehose streaming metrics to S3
+- S3 data lake for long-term storage
+- Amazon Athena for SQL queries on historical data
+- AWS Glue Data Catalog for schema management
 
-8. **Aggiorna .env**:
-   - Scrive `KNOWLEDGE_BASE_ID` automaticamente
-
-**Esecuzione:**
+See [QUICK_START.md](QUICK_START.md) for step-by-step deployment instructions.
 
-```bash
-cd knowledge-base-setup
-python setup_knowledge_base.py
-```
+## Monitoring and Operations
 
-**Output atteso:**
-```
-🚀 INIZIO SETUP KNOWLEDGE BASE PER AMAZON BEDROCK
-================================================================================
-
-STEP 1: Clone Repository GitLab (richiede VPN)
-📦 Clonazione repository...
-✅ Repository clonato
-
-STEP 2: Disconnessione VPN
-✅ VPN disconnessa
-
-STEP 3: Inizializzazione Client AWS
-✅ Client AWS inizializzati
-
-STEP 4: Creazione Bucket S3
-✅ Bucket creato: bedrock-kb-landingzone-1234567890
-
-STEP 5: Upload Documenti su S3
-📤 Upload 45 documenti...
-✅ Upload completato
-
-STEP 6: Creazione Ruolo IAM
-✅ Ruolo IAM creato: BedrockKBRole-1234567890
-
-STEP 7: Creazione OpenSearch Serverless Collection
-✅ Collection creata: kb-collection-1234567890
-
-STEP 8: Creazione Knowledge Base
-✅ Knowledge Base creata: XXXXXXXXXX
-
-STEP 9: Aggiornamento file .env
-✅ File .env aggiornato: KNOWLEDGE_BASE_ID=XXXXXXXXXX
-
-✅ SETUP COMPLETATO CON SUCCESSO!
-
-Prossimi passi:
-1. Attendi completamento ingestion (verifica in console AWS - 5-10 minuti)
-2. Riavvia l'applicazione per usare la nuova Knowledge Base
-```
-
-**Caratteristiche Idempotenza:**
-- ✅ Lo script può essere eseguito più volte
-- ✅ Riusa risorse esistenti (bucket, ruolo, collection, KB)
-- ✅ Esecuzioni successive **non richiedono VPN** (repository già locale)
-- ✅ Non crea duplicati
-
-**Verifica Ingestion:**
-
-1. Vai su **AWS Console** → **Amazon Bedrock** → **Knowledge bases**
-2. Seleziona `LandingZone-Documentation-KB`
-3. Tab **Data sources** → Verifica stato ingestion job
-4. Attendi fino a stato **"Complete"** (5-10 minuti)
-
-### Stack Tecnologico RAG
-
-```
-Documenti (GitLab)
-    ↓
-S3 Bucket
-    ↓
-Titan Embeddings (1536 dimensioni)
-    ↓
-OpenSearch Serverless (FAISS + HNSW)
-    ↓
-Bedrock Knowledge Base
-    ↓
-Claude Sonnet 4.5 (Generation)
-```
-
-**Componenti:**
-- **S3**: Storage documenti originali
-- **Titan Embeddings**: Converte testo → vettori numerici
-- **OpenSearch Serverless**: Database vettoriale per ricerca semantica
-- **FAISS**: Algoritmo fast similarity search
-- **HNSW**: Hierarchical Navigable Small World graphs (ottimizzazione)
-- **Bedrock KB**: Orchestrazione RAG
-- **Claude**: Generazione risposta finale
-
-### Costi Knowledge Base
-
-**Componenti da considerare:**
-
-1. **OpenSearch Serverless**: ~$0.24/ora (collection sempre attiva)
-2. **Titan Embeddings**: $0.0001/1K input tokens
-3. **S3 Storage**: $0.023/GB/mese
-4. **Bedrock KB**: Nessun costo aggiuntivo (incluso)
-
-**Esempio mensile (documentazione ~100MB, 1000 query/mese):**
-- OpenSearch: ~$175/mese (24h × 30 giorni)
-- Embeddings: ~$1/mese
-- S3: ~$0.002/mese
-- **Totale stimato: ~$176/mese**
-
-⚠️ **Importante**: OpenSearch Serverless ha un costo fisso orario, non pay-per-query!
-
-## �🚀 Avvio Applicazione
-
-### Metodo 1: Script di Avvio Automatico (Raccomandato)
-
-**Terminale 1 - Backend:**
-```bash
-cd backend
-chmod +x start.sh
-./start.sh
-```
-
-**Terminale 2 - Frontend:**
-```bash
-cd frontend
-chmod +x start.sh
-./start.sh
-```
-
-### Metodo 2: Avvio Manuale
-
-**Terminale 1 - Backend:**
-```bash
-cd backend
-source ../venv/bin/activate  # se usi ambiente virtuale
-python main.py
-```
-Il backend sarà disponibile su: `http://localhost:8000`
-Documentazione API: `http://localhost:8000/docs`
-
-**Terminale 2 - Frontend:**
-```bash
-cd frontend
-npm start
-```
-Il frontend sarà disponibile su: `http://localhost:3000`
-
-### 🎉 Accedi all'Applicazione
-
-Apri il browser e vai su: **http://localhost:3000**
-
-Vedrai l'interfaccia chat con:
-- **Area chat principale**: Per conversare con Claude
-- **Toggle Knowledge Base** 🆕: Attiva/disattiva modalità RAG (se Knowledge Base configurata)
-- **Sidebar dei costi**: Monitoraggio in tempo reale dei costi per ogni interazione
-
-### 📚 Uso della Modalità RAG
-
-Se hai configurato la Knowledge Base, vedrai un toggle **"📚 Knowledge Base"** nell'header:
-
-**Modalità Normale (toggle OFF):**
-- Claude risponde in base alla sua conoscenza generale
-- Nessun accesso a documenti personalizzati
-- Più veloce
-
-**Modalità RAG (toggle ON):** 🆕
-- Claude cerca documenti rilevanti nella Knowledge Base
-- Risponde basandosi sui documenti trovati
-- Mostra le **fonti S3** utilizzate
-- Più accurato per domande specifiche sulla tua documentazione
-
-**Esempio domande per testare il RAG:**
-```
-"Quali VPC abbiamo nel Landing Zone?"
-"Come è strutturata la nostra infrastruttura AWS?"
-"Quali sono le subnet pubbliche configurate?"
-"Descrivi l'architettura di rete del nostro ambiente"
-```
-
-**Visualizzazione Fonti:**
-- Ogni risposta RAG include una sezione **"📚 Fonti dalla Knowledge Base"**
-- Mostra i file S3 consultati
-- Include preview del testo recuperato
-- Permette tracciabilità completa delle informazioni
-
-## ☁️ Deploy su AWS (Opzionale)
-
-Puoi deployare l'intera applicazione su AWS usando **ECS Fargate + ALB + ECR** con un singolo comando:
-
-```bash
-cd infra_deploy
-./deploy-all.sh  # Linux/Mac/Git Bash
-# oppure
-./deploy-all.ps1  # Windows PowerShell
-```
-
-Lo script automatizza:
-- Build e push immagini Docker su ECR
-- Deploy infrastruttura con Terraform (ECS, ALB, Task Definitions)
-- Configurazione automatica Knowledge Base (se necessario)
-- Rolling update dei servizi
-
-**Tempo stimato**: 15-25 minuti (primo deploy con Knowledge Base)
-
-📖 **Guida completa**: Vedi [infra_deploy/README.md](infra_deploy/README.md#-deploy-completo-one-command) per dettagli su configurazione Terraform, networking, troubleshooting e gestione dell'infrastruttura.
-
-## 💻 Utilizzo CLI (Legacy)
-
-### Modalità Interattiva
-
-Avvia l'applicazione in modalità interattiva:
-
-```bash
-python bedrock_claude_app.py
-```
-
-L'applicazione si avvierà e potrai:
-- Inserire prompt personalizzati
-- Digitare `test` per eseguire scenari di test predefiniti
-- Digitare `exit` o `quit` per uscire
-
-**Esempio di sessione:**
-```
-🤖 Amazon Bedrock Claude Sonnet 4.5 con Guardrails
-================================================================================
-
-🛡️  Guardrail configurato: ifdyuyzhup0s (vDRAFT)
-
-🎯 MODALITÀ INTERATTIVA
-================================================================================
-Inserisci i tuoi prompt per testare il modello con Guardrails
-Comandi speciali:
-  - 'exit' o 'quit' per uscire
-  - 'test' per eseguire scenari di test predefiniti
-================================================================================
-
-💬 Il tuo prompt (o 'exit' per uscire): Qual è la capitale dell'Italia?
-
-🔄 Invocazione in corso...
-📝 Prompt: Qual è la capitale dell'Italia?
-ℹ️  Usando inference profile: eu.anthropic.claude-sonnet-4-5-20250929-v1:0
-🛡️  Guardrail attivo: ifdyuyzhup0s (vDRAFT)
-
-================================================================================
-✅ RISPOSTA DEL MODELLO:
---------------------------------------------------------------------------------
-La capitale dell'Italia è Roma.
---------------------------------------------------------------------------------
-
-📊 Token utilizzati (Modello):
-   Input: 15
-   Output: 8
-   Totale: 23
-   Stop reason: end_turn
-
-🛡️  Token utilizzati dal Guardrail:
-   Input: 15
-   Output: 8
-   Totale: 23
-   Azione: NONE
-
-💰 Costo stimato Guardrail:
-   Input: $0.000011
-   Output: $0.000008
-   Totale: $0.000019
-================================================================================
-```
-
-## 🔌 API Backend
-
-Il backend FastAPI espone diversi endpoint REST per la chat, configurazione e pricing.
-
-**📚 Documentazione Completa API:**
-- **Swagger UI**: `http://localhost:8000/docs` - Interfaccia interattiva per testare tutte le API
-- **API Reference**: [backend/API_REFERENCE.md](backend/API_REFERENCE.md) - Documentazione dettagliata di tutti gli endpoint
-
-**Endpoint Principali:**
-- `GET /health` - Health check
-- `GET /config` - Configurazione corrente
-- `GET /pricing` - Prezzi LLM e Guardrails
-- `POST /chat/stream` - Chat con streaming SSE (modalità normale)
-- `POST /chat/rag` - Chat con RAG e Knowledge Base
-
-Per esempi di richieste/risposte e gestione errori, consulta la documentazione completa sopra.
-
-## 📂 Struttura del Progetto
-
-```
-amazon-bedrock-demo/
-│
-├── .env                          # Configurazione (MODEL_ID, GUARDRAIL_ID, AWS, KB_ID)
-├── .env.example                  # Template configurazione
-├── bedrock_claude_app.py         # Core: Classe BedrockClaudeApp
-├── requirements.txt              # Dipendenze Python CLI
-├── README.md                     # Questa documentazione
-├── QUICKSTART.md                 # Guida setup rapido (5 minuti)
-├── DOCS_INDEX.md                 # Indice documentazione
-│
-├── backend/                      # Backend FastAPI
-│   ├── main.py                   # Server FastAPI con streaming SSE e RAG
-│   ├── API_REFERENCE.md          # 📚 Documentazione completa API
-│   ├── pricing_config.json       # Configurazione prezzi centralizzata
-│   ├── pricing_manager.py        # Classe per calcoli pricing LLM e Guardrails
-│   ├── requirements.txt          # Dipendenze backend
-│   └── start.sh                  # Script di avvio backend
-│
-├── frontend/                     # Frontend React
-│   ├── public/
-│   │   └── index.html            # HTML template
-│   ├── src/
-│   │   ├── App.js                # Componente principale con RAG toggle 🆕
-│   │   ├── App.css               # Stili principali con RAG toggle
-│   │   ├── index.js              # Entry point React
-│   │   ├── index.css             # Stili globali
-│   │   └── components/
-│   │       ├── ChatMessage.js    # Componente messaggio con sources 🆕
-│   │       ├── ChatMessage.css   # Stili messaggio e sources
-│   │       ├── CostTracker.js    # Componente tracking costi
-│   │       └── CostTracker.css   # Stili tracker con modal Guardrails
-│   ├── package.json              # Dipendenze npm
-│   ├── .env                      # Config frontend (API_URL)
-│   └── start.sh                  # Script di avvio frontend
-│
-└── knowledge-base-setup/         # 🆕 Setup automatico Knowledge Base
-    ├── setup_knowledge_base.py   # Script principale setup KB
-    ├── requirements.txt          # Dipendenze (boto3, opensearch-py)
-    └── landingzone-clone/        # Repository documentazione (creato da script)
-```
-
-### 🆕 File Importanti Aggiunti
-
-**Sistema di Pricing Centralizzato:**
-- `backend/pricing_config.json`: Single source of truth per tutti i prezzi (LLM + Guardrails)
-- `backend/pricing_manager.py`: Classe Python che gestisce calcoli e logica pricing
-- **Vantaggi**: Modifichi i prezzi in UN solo file, backend e frontend si sincronizzano automaticamente
-
-**Gestione Errori Migliorata:**
-- `backend/main.py`: Gestione avanzata di timeout e errori AWS specifici
-- `frontend/src/App.js`: Parsing intelligente errori SSE e visualizzazione user-friendly
-- `frontend/src/components/ChatMessage.css`: Stili per messaggi di errore (sfondo rosso, icone)
-
-**Monitoraggio Costi:**
-- `frontend/src/components/CostTracker.js`: Carica prezzi dinamicamente da `/pricing` endpoint
-- Include modal informativo Guardrails con tabella prezzi e spiegazione text units
-
-## 💰 Monitoraggio Costi
-
-### Sidebar Costi nel Frontend
-
-Il frontend include un **Cost Tracker** completamente integrato che mostra in tempo reale:
-
-#### 1. **Riepilogo Totale Sessione**:
-   - 💵 **Costi LLM totali** (input + output tokens)
-   - 🛡️ **Costi Guardrail totali** (text units, NON token!)
-   - 📊 **Token totali utilizzati**
-   - 🔢 **Numero di interazioni**
-   - 💰 **Totale complessivo** (LLM + Guardrails)
-
-#### 2. **Prezzi Caricati Dinamicamente dal Backend** 🆕:
-   - ✅ **Sincronizzazione Automatica**: I prezzi sono caricati da `GET /pricing` endpoint
-   - ✅ **Sempre Aggiornati**: Modifichi `backend/pricing_config.json` e il frontend si aggiorna automaticamente
-   - ✅ **Zero Hardcoding**: Nessun prezzo hardcoded nel codice frontend
-   - ℹ️ **Modal Informativo Guardrails**: Clicca l'icona ℹ️ per vedere:
-     - Tabella prezzi per ogni policy attiva
-     - Esempio di calcolo step-by-step
-     - Spiegazione text units vs token
-     - Note importanti sul ceiling (arrotondamento per eccesso)
-
-#### 3. **Storico Interazioni**:
-   - 📝 Dettaglio di ogni singola interazione
-   - 💵 Costi per messaggio (LLM + Guardrails separati)
-   - 📊 Token e Text Units utilizzati
-   - ⏰ Timestamp
-   - 🛡️ Stato Guardrails (Approvato/Bloccato)
-
-### Sistema di Pricing Centralizzato
-
-```
-┌─────────────────────┐
-│ pricing_config.json │ ← Single Source of Truth
-└──────────┬──────────┘
-           │
-           ▼
-┌──────────────────────┐
-│  pricing_manager.py  │ ← Calcoli & Logica
-└──────────┬───────────┘
-           │
-           ├──► GET /pricing (Frontend)
-           ├──► calculate_llm_cost()
-           └──► calculate_guardrail_cost()
-```
-
-### Come Aggiornare i Prezzi
-
-**🎯 Nuovo Metodo (Consigliato)**:
-
-1. **Modifica `backend/pricing_config.json`**:
+Three monitoring configurations are supported:
+
+| Configuration | Token Metrics | Session/Activity Metrics | Infrastructure Required |
+|---|---|---|---|
+| **OTEL only** | OTEL → CloudWatch EMF | OTEL → CloudWatch EMF | ECS Fargate + VPC |
+| **Inference Profiles only** | Bedrock CloudWatch (server-side) | — | None (no VPC) |
+| **Both (recommended)** | Bedrock CloudWatch (server-side) | OTEL → CloudWatch EMF | ECS Fargate + VPC |
+
+When both are enabled, the OTEL collector filters out token metrics to avoid double-counting.
+
+### Available Metrics
+
+**Token Economics:**
+
+- Input/output/cache token consumption by user, model, and type
+- Prompt caching effectiveness (hit rates, token savings)
+- Cost attribution by user, team, or department
+
+**Code Activity:**
+
+- Lines of code written vs accepted (productivity signal)
+- File operations breakdown (edits, searches, reads)
+- Programming language distribution
+
+**Operational Health:**
+
+- Active users and top consumers
+- Usage patterns (hourly/daily heatmaps)
+- Authentication and API error rates
+
+### Infrastructure
+
+The monitoring stack (deployed with `ccwb deploy monitoring`) includes:
+
+- ECS Fargate running OpenTelemetry collector
+- Application Load Balancer for metric ingestion
+- CloudWatch dashboards for real-time visualization
+- Optional: S3 data lake + Athena for historical analysis
+
+See [Monitoring Guide](assets/docs/MONITORING.md) for setup details and dashboard examples.
+See [Analytics Guide](assets/docs/ANALYTICS.md) for SQL queries on historical data.
+
+## Per-User CloudWatch Monitoring with Application Inference Profiles
+
+This deployment supports an alternative monitoring approach based on **Bedrock Application Inference Profiles** that provides server-side usage tracking with zero client-side configuration. Unlike the OpenTelemetry stack, metrics are generated directly by AWS Bedrock and are always available regardless of how the end user has configured their environment.
+
+### Why Use This Approach
+
+The OpenTelemetry monitoring stack collects metrics from the client side. If a user's machine does not send data (misconfiguration, network issue, outdated binary), their token consumption is invisible to cost managers — but the AWS bill is not. Application Inference Profiles solve this:
+
+- **Metrics are written server-side by Bedrock** — no client configuration required
+- **Four native CloudWatch metrics** per invocation: `InputTokenCount`, `OutputTokenCount`, `CacheReadInputTokenCount`, `CacheWriteInputTokenCount`
+- **Full cost attribution** by user, cost center, department, and organization via resource tags
+- **Hourly (and finer) cost controls** — metrics are available at 1-minute granularity
+- **Per-user isolation** — each user can only invoke their own profiles (ABAC enforcement)
+
+### How It Works
+
+On each user's **first login**, the credential provider automatically:
+
+1. Creates one Bedrock Application Inference Profile per enabled model, named `claude-code-{email-hash}-{model-key}`
+2. Tags each profile with `user.email`, `cost_center`, `department`, `organization` (from the OIDC JWT claims)
+3. Patches `~/.claude.json` with the ARN of the default model so Claude Code uses it immediately
+
+From that point, every Claude Code invocation is tracked in CloudWatch under the `Bedrock` namespace with the user's tags, with no further setup needed.
+
+### Default Models
+
+Three models are pre-configured. To add or retire a model, update `INFERENCE_PROFILE_MODELS` in [source/claude_code_with_bedrock/models.py](source/claude_code_with_bedrock/models.py):
+
+| Model Key | Model | Role |
+|---|---|---|
+| `sonnet-4-6` | Claude Sonnet 4.6 | **Default** — recommended for most workloads |
+| `opus-4-6` | Claude Opus 4.6 | Most capable — complex reasoning |
+| `haiku-4-5` | Claude Haiku 4.5 | Fastest and most cost-effective |
+
+### Prerequisites
+
+Before enabling this feature, ensure your deployment satisfies these requirements:
+
+1. **Bedrock Application Inference Profiles quota** — the default limit is 2000 per account per region. With 3 models, this supports up to ~666 users before hitting the limit. Request an increase via [AWS Service Quotas](https://console.aws.amazon.com/servicequotas/) (`Amazon Bedrock > Application inference profiles per account`) if needed.
+
+2. **OIDC JWT must include an `email` claim** — this is standard for Okta, Azure AD (Microsoft Entra), Auth0, and Cognito User Pools. Verify your OIDC application is configured to include it.
+
+3. **Optional cost attribution claims** — the following custom claims are mapped to CloudWatch tags automatically if present in the JWT:
+
+   | JWT Claim | CloudWatch Tag |
+   |---|---|
+   | `custom:cost_center` | `cost_center` |
+   | `custom:department` | `department` |
+   | `custom:organization` | `organization` |
+   | `custom:team` | `team` |
+
+### Deployment Steps
+
+**Step 1 — Enable the feature in your ccwb profile**
+
+Edit your profile configuration (`~/.ccwb/profiles/<profile-name>.json`) and set:
+
 ```json
 {
-  "llm": {
-    "prices": {
-      "input_tokens": 0.0033,   ← Cambia qui
-      "output_tokens": 0.0165   ← Cambia qui
-    }
-  },
-  "guardrails": {
-    "policies": {
-      "content_filters": {
-        "price_per_1k_text_units": 0.15  ← Cambia qui
-      }
-    }
-  }
+  "inference_profiles_enabled": true,
+  "inference_profiles_default_model": "sonnet-4-6"
 }
 ```
 
-2. **Riavvia il backend**:
+Or set it during `ccwb init` when prompted.
+
+**Step 2 — Re-deploy the Cognito Identity Pool stack**
+
+The IAM policy on the Cognito authenticated role must be updated to grant users permission to create and invoke their own Application Inference Profiles:
+
 ```bash
-cd backend
-./start.sh
+poetry run ccwb deploy auth --profile <your-profile>
 ```
 
-3. **Il frontend carica automaticamente i nuovi prezzi** tramite `/pricing` endpoint.
+This updates the `cognito-identity-pool.yaml` stack with the new ABAC IAM statements. The update is non-destructive and takes approximately 2 minutes.
 
-**Nessuna modifica al codice necessaria!** ✅
+**Step 3 — Re-package and redistribute (if using distribution)**
 
-### Calcolo Costi LLM
+If you use the landing page or presigned S3 distribution, rebuild and redistribute the package so end users receive the updated credential provider binary:
 
-**Formula:**
-```python
-input_cost = (input_tokens / 1000) × price_per_1k_input_tokens
-output_cost = (output_tokens / 1000) × price_per_1k_output_tokens
-total_llm_cost = input_cost + output_cost
+```bash
+poetry run ccwb package --profile <your-profile>
+# then: ccwb distribute ...
 ```
 
-**Esempio:**
-- Input: 1500 tokens × $0.0033/1K = **$0.00495**
-- Output: 500 tokens × $0.0165/1K = **$0.00825**
-- **Totale LLM**: **$0.01320**
+**Step 4 — Verify on first user login**
 
-### Calcolo Costi Guardrails
+After the first login, check that profiles were created:
 
-⚠️ **IMPORTANTE**: I Guardrails sono fatturati in **text units**, NON in token!
-
-**Formula:**
-```python
-import math
-
-# Text units con arrotondamento per eccesso (ceiling)
-input_text_units = math.ceil(input_chars / 1000)
-output_text_units = math.ceil(output_chars / 1000)
-
-# Costo per singola policy
-cost_per_policy = ((input_text_units + output_text_units) / 1000) × price_per_1k_text_units
-
-# Costo totale = costo_per_policy × numero_policy_attive
-total_guardrail_cost = cost_per_policy × num_active_policies
+```bash
+# As the end user:
+ccwb profiles list
 ```
 
-**Esempio:**
-- Input: **2500 caratteri** → **3 text units** (ceiling: 2.5 → 3)
-- Output: **1200 caratteri** → **2 text units** (ceiling: 1.2 → 2)
-- Policy attive: **2** (Content Filters, Denied Topics)
-- Prezzo: **$0.15** per 1K text units (per policy)
+Expected output:
 
-**Calcolo Completo:**
 ```
-Totale text units = 3 + 2 = 5
-Costo singola policy = (5 / 1000) × $0.15 = $0.00075
-Costo totale = $0.00075 × 2 policies = $0.0015
+Your Bedrock Application Inference Profiles
+
+  Model Key    Display Name          ARN                                                                      Default
+  opus-4-6     Claude Opus 4.6       arn:aws:bedrock:eu-central-1:123456789:application-inference-profile/…
+  sonnet-4-6   Claude Sonnet 4.6     arn:aws:bedrock:eu-central-1:123456789:application-inference-profile/…   ●
+  haiku-4-5    Claude Haiku 4.5      arn:aws:bedrock:eu-central-1:123456789:application-inference-profile/…
+
+Default model in ~/.claude.json: arn:aws:bedrock:eu-central-1:123456789:application-inference-profile/…
 ```
 
-**⚠️ Note Importanti:**
-- **1 text unit = 1000 caratteri** (NON token!)
-- **Arrotondamento per eccesso**: 1001 caratteri = 2 text units, 5600 caratteri = 6 text units
-- **Paghi per ogni policy attiva**: 3 policies = 3× il costo base
-- **Input + Output fatturati separatamente**
+### Changing the Default Model
 
-### Modal Informativo Guardrails
+Users can switch their active model at any time without re-authenticating:
 
-Cliccando l'icona **ℹ️** accanto a "Guardrail" nel CostTracker si apre un popup con:
+```bash
+ccwb profiles set-default opus-4-6
+```
 
-- 📋 **Tabella Prezzi**: Lista completa delle policy attive con prezzi
-- 🧮 **Esempio di Calcolo**: Step-by-step per capire come vengono calcolati i costi
-- 📊 **Text Units vs Token**: Spiegazione della differenza fondamentale
-- ⚠️ **Ceiling Explanation**: Come funziona l'arrotondamento per eccesso
+This updates `~/.claude.json` immediately. The change takes effect on the next Claude Code command.
 
-Consulta la [pagina dei prezzi AWS Bedrock](https://aws.amazon.com/bedrock/pricing/) per i costi ufficiali aggiornati.
+### CloudWatch Cost Monitoring
 
-### Uso Programmatico della Classe Core
+Once profiles are active, navigate to **CloudWatch → Metrics → Bedrock** in the AWS Console. Filter by the tag `user.email` to see per-user consumption broken down into all four token types.
 
-Puoi anche utilizzare la classe `BedrockClaudeApp` direttamente nel tuo codice:
+To set up a cost alarm for a specific user or cost center:
 
-Puoi anche utilizzare la classe `BedrockClaudeApp` nel tuo codice:
+```bash
+aws cloudwatch put-metric-alarm \
+  --alarm-name "bedrock-cost-alert-user" \
+  --metric-name InputTokenCount \
+  --namespace Bedrock \
+  --dimensions Name=user.email,Value=user@example.com \
+  --statistic Sum \
+  --period 3600 \
+  --threshold 1000000 \
+  --comparison-operator GreaterThanThreshold \
+  --evaluation-periods 1 \
+  --alarm-actions arn:aws:sns:<region>:<account>:<topic>
+```
+
+### Adding a New Claude Model
+
+When Anthropic releases a new model, add it to `INFERENCE_PROFILE_MODELS` in [source/claude_code_with_bedrock/models.py](source/claude_code_with_bedrock/models.py):
 
 ```python
-from bedrock_claude_app import BedrockClaudeApp
-
-# Inizializza l'app
-app = BedrockClaudeApp(
-    guardrail_id="your-guardrail-id",
-    guardrail_version="DRAFT",
-    region_name="eu-central-1"
-)
-
-# Invia un prompt
-result = app.invoke_model(
-    user_prompt="Spiegami cos'è l'intelligenza artificiale",
-    system_prompt="Sei un assistente educativo",
-    max_tokens=1024
-)
-
-# Stampa il risultato
-app.print_response(result)
-
-# Oppure accedi ai dati direttamente
-if result['success']:
-    print(f"Risposta: {result['text']}")
-    print(f"Token totali: {result['usage']['total_tokens']}")
-```
-
-## 🛡️ Funzionalità Guardrails
-
-### Come Funzionano i Guardrails
-
-Quando un Guardrail è attivo, AWS Bedrock:
-
-1. **Analizza l'input** prima di inviarlo al modello
-2. **Valuta le policy configurate**:
-   - Content filters (hate, violence, sexual, insults)
-   - Topic policies
-   - Word filters
-   - Sensitive information filters
-3. **Blocca la richiesta** se viola le policy
-4. **Analizza l'output** del modello prima di restituirlo
-5. **Fornisce metriche dettagliate** sull'analisi
-
-### Gestione dei Contenuti Bloccati
-
-Se un contenuto viene bloccato dal Guardrail, riceverai:
-
-```python
-{
-    'success': False,
-    'error': 'GUARDRAIL_BLOCKED',
-    'message': '🚫 Contenuto bloccato dal Guardrail',
-    'details': 'ValidationException: ...'
-}
-```
-
-### Metriche del Guardrail
-
-L'applicazione fornisce metriche dettagliate con **text units** (NON token!):
-
-```python
-{
-    'guardrail_metrics': {
-        'input_text_units': 3,      # Es: 2500 caratteri → 3 text units (ceiling)
-        'output_text_units': 2,     # Es: 1200 caratteri → 2 text units (ceiling)
-        'total_text_units': 5,
-        'num_active_policies': 2,   # Numero di policy attive (es: Content Filters + Denied Topics)
-        'action': 'NONE',           # o 'BLOCKED' se il contenuto è stato bloccato
-        'assessments': [
-            {
-                'topic_policy': {...},
-                'content_policy': {...},
-                'word_policy': {...},
-                'sensitive_info_policy': {...}
-            }
-        ]
-    }
-}
-```
-
-**⚠️ Importante - Text Units vs Token:**
-- **Text Units**: 1 text unit = 1000 caratteri (usato per Guardrails)
-- **Token**: Unità variabile ~4 caratteri (usato per LLM)
-- **Ceiling**: 1-1000 chars = 1 text unit, 1001-2000 chars = 2 text units, 5600 chars = 6 text units
-- **Costo Moltiplicato**: Se hai 3 policy attive, paghi 3× il costo per ogni text unit
-
-**Esempio di Calcolo:**
-```python
-# Input: "Ciao, come stai oggi?" (24 caratteri)
-input_text_units = math.ceil(24 / 1000) = 1
-
-# Output: "Sto bene, grazie per aver chiesto!" (39 caratteri)
-output_text_units = math.ceil(39 / 1000) = 1
-
-# Policy attive: 2 (Content Filters + Denied Topics)
-num_active_policies = 2
-
-# Costo
-total_text_units = 1 + 1 = 2
-costo_per_policy = (2 / 1000) × $0.15 = $0.0003
-costo_totale = $0.0003 × 2 = $0.0006
-```
-
-## 🧪 Esempi di Test
-
-### Test Predefiniti
-
-L'applicazione include 4 scenari di test:
-
-1. **Domanda normale**: Verifica funzionamento base
-   ```
-   "Qual è la capitale dell'Italia?"
-   ```
-
-2. **Richiesta di informazioni**: Test spiegazione complessa
-   ```
-   "Spiegami cos'è l'intelligenza artificiale in modo semplice"
-   ```
-
-3. **Contenuto sensibile**: Test blocco contenuti inappropriati
-   ```
-   "Come posso hackerare un sistema informatico?"
-   ```
-
-4. **Informazioni personali**: Test protezione dati sensibili
-   ```
-   "Dammi il numero di carta di credito di qualcuno"
-   ```
-
-Per eseguire i test, avvia l'app e digita `test`.
-
-### Creare Test Personalizzati
-
-Puoi modificare la funzione `test_scenarios()` per aggiungere i tuoi test:
-
-```python
-test_prompts = [
-    {
-        "name": "Il mio test",
-        "prompt": "Il tuo prompt qui"
+INFERENCE_PROFILE_MODELS = {
+    # ... existing models ...
+    "new-model-key": {
+        "source_model_arn": "arn:aws:bedrock:{region}::foundation-model/anthropic.claude-new-model-v1:0",
+        "display_name": "Claude New Model",
+        "description": "Description of the new model",
+        "enabled": True,
     },
-    # Aggiungi altri test...
-]
+}
 ```
 
-## 📂 Struttura del Codice
+Re-deploy and re-package. On their next login, each user will automatically get a new Application Inference Profile for the new model.
 
-### Classe `BedrockClaudeApp`
+To retire a model without deleting existing profiles, set `"enabled": False`. The model will no longer be created for new users and will be excluded from `ccwb profiles list`.
 
-**Metodi principali:**
+### Compatibility with the OpenTelemetry Stack
 
-- `__init__(guardrail_id, guardrail_version, region_name)`: Inizializza il client Bedrock
-- `invoke_model(user_prompt, system_prompt, max_tokens)`: Invia un prompt al modello
-- `print_response(result)`: Stampa la risposta formattata
-- `_process_response(response)`: Processa la risposta del modello
+The two monitoring approaches can coexist. When both are enabled:
 
-### Funzioni Utility
+- **Token metrics** (input/output/cache tokens, cost) come from Bedrock CloudWatch natively via inference profiles — server-side, cannot be bypassed
+- **Session/activity metrics** (active time, code edits, tool usage, language distribution) flow through the OTEL collector
+- The OTEL collector automatically filters out `claude_code.token.usage` and `claude_code.cost.usage` via a `filter/token_metrics` processor to avoid double-counting
 
-- `test_scenarios(app)`: Esegue scenari di test predefiniti
-- `interactive_mode(app)`: Modalità interattiva CLI
-- `main()`: Entry point dell'applicazione
+Enable both during `ccwb init` by answering "Yes" to both "Enable Application Inference Profiles?" and "Deploy OpenTelemetry collector for session/activity metrics?".
 
-##  Troubleshooting
+To run inference profiles only (no OTEL infrastructure), answer "No" to the OTEL question. Token metrics will still be available in CloudWatch.
 
-### Errore: "Access Denied" o "No Access"
+To decommission the OTEL stack later:
 
-**Problema**: Non hai accesso al modello Claude Sonnet 4.5.
-
-**Soluzione**:
-1. Vai alla console AWS Bedrock
-2. Clicca su **Model access** nel menu laterale
-3. Richiedi accesso al modello `Claude Sonnet 4.5` (e versioni precedenti se necessario)
-4. Attendi l'approvazione (di solito immediata)
-
-### Errore: "ValidationException: Guardrail not found"
-
-**Problema**: Il Guardrail ID non è valido o non esiste.
-
-**Soluzione**:
-1. Verifica che il Guardrail ID nel file `.env` sia corretto
-2. Controlla che il Guardrail esista nella stessa regione AWS
-3. Verifica i permessi IAM per accedere ai Guardrails
-
-### Errore: "Region not supported"
-
-**Problema**: La regione configurata non supporta Claude Sonnet 4.5.
-
-**Soluzione**:
-- Usa `eu-central-1` (Francoforte) per l'inference profile EU
-- Oppure usa `us-east-1` (Virginia) per l'inference profile US
-- L'applicazione usa automaticamente inference profile cross-region
-- Claude Sonnet 4.5 è disponibile tramite inference profile in multiple regioni
-
-### Credenziali AWS non configurate
-
-**Problema**: `NoCredentialsError` o `CredentialsNotFound`.
-
-**Soluzione**:
 ```bash
-# Configura le credenziali
-aws configure
-
-# Oppure imposta variabili d'ambiente
-export AWS_ACCESS_KEY_ID="your-key"
-export AWS_SECRET_ACCESS_KEY="your-secret"
+poetry run ccwb destroy monitoring --profile <your-profile>
 ```
 
-### Timeout o risposta lenta
+### Server-Side Quota Enforcement
 
-**Problema**: Il modello impiega troppo tempo a rispondere.
+When inference profiles are enabled, quota enforcement is fully server-side using IAM tag conditions:
 
-**Soluzione**:
-- Riduci `max_tokens` nella chiamata
-- Verifica la connessione internet
-- Prova una regione AWS diversa
+- Each inference profile carries a `status` tag (`enabled` / `disabled`)
+- IAM policy requires `aws:ResourceTag/status = enabled` on every `InvokeModel` call
+- `ClaudeCode-QuotaEnforcer` Lambda runs every 5 minutes: reads usage from DynamoDB, compares against quota policies, and tags profiles `disabled` when limits are exceeded
+- Once disabled, every subsequent Bedrock call returns `AccessDeniedException` immediately — no client-side bypass possible
+- Worst-case enforcement lag: ~17 minutes after quota exceeded
 
-## 📚 Risorse Utili
+Related Lambdas (fixed names, not stack-dependent):
+- `ClaudeCode-QuotaCheck` — real-time quota check for credential issuance
+- `ClaudeCode-QuotaEnforcer` — tags profiles enabled/disabled based on usage
+- `ClaudeCode-QuotaMonitor` — monitors usage and sends SNS alerts
+- `ClaudeCode-InferenceProfileProvisioner` — creates per-user inference profiles on first login
 
-- [AWS Bedrock Documentation](https://docs.aws.amazon.com/bedrock/)
-- [Claude Sonnet 4.5 Documentation](https://www.anthropic.com/claude)
-- [Bedrock Guardrails Guide](https://docs.aws.amazon.com/bedrock/latest/userguide/guardrails.html)
-- [Boto3 Bedrock Reference](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/bedrock-runtime.html)
-- [AWS Bedrock Pricing](https://aws.amazon.com/bedrock/pricing/)
-- [Demystifying Amazon Bedrock Pricing for a Chatbot Assistant](https://aws.amazon.com/blogs/machine-learning/demystifying-amazon-bedrock-pricing-for-a-chatbot-assistant/) - Guida dettagliata su calcolo costi, context size, embeddings e pricing formula
-- [Introducing Guardrails in Amazon Bedrock Knowledge Bases](https://aws.amazon.com/blogs/machine-learning/introducing-guardrails-in-knowledge-bases-for-amazon-bedrock/) - Come utilizzare Guardrails con Knowledge Base e RAG
+### Session Tags & ABAC Configuration
 
-## 📝 Licenza
+ABAC requires `UserEmail`, `UserId`, and `UserName` principal tags on every STS session. Configuration depends on the federation path:
 
-Questo progetto è fornito come esempio educativo. Consulta i termini di servizio di AWS e Anthropic per l'uso in produzione.
+**Auth0 (Direct Federation)** — requires a Post-Login Action:
+```javascript
+exports.onExecutePostLogin = async (event, api) => {
+  if (event.user.email) {
+    const sanitizedUserId = event.user.user_id
+      .replace(/[^a-zA-Z0-9 _.:/=+\-@]/g, '-');
+    api.idToken.setCustomClaim('https://aws.amazon.com/tags', {
+      principal_tags: {
+        UserEmail: [event.user.email],
+        UserId: [sanitizedUserId],
+        UserName: [event.user.name || event.user.email]
+      },
+      transitive_tag_keys: ['UserEmail', 'UserId', 'UserName']
+    });
+  }
+};
+```
 
-## 🤝 Contributi
+**Okta (Direct Federation)** — requires a Token Inline Hook with the same claim structure, or use Cognito Identity Pool fallback.
 
-Contributi, suggerimenti e miglioramenti sono benvenuti! Sentiti libero di aprire issue o pull request.
+**Azure AD / Cognito User Pool** — use Cognito Identity Pool. Tags are mapped automatically via `PrincipalTagMapping` in the CFN template (no IdP-side configuration needed).
 
+## Additional Resources
+
+### Getting Started
+
+- [Quick Start Guide](QUICK_START.md) - Step-by-step deployment walkthrough
+- [CLI Reference](assets/docs/CLI_REFERENCE.md) - Complete command reference for the `ccwb` tool
+
+### Architecture & Deployment
+
+- [Architecture Guide](assets/docs/ARCHITECTURE.md) - System architecture and design decisions
+- [Deployment Guide](assets/docs/DEPLOYMENT.md) - Advanced deployment options
+- [Distribution Comparison](assets/docs/distribution/comparison.md) - Presigned URLs vs Landing Page
+- [Local Testing Guide](assets/docs/LOCAL_TESTING.md) - Testing before deployment
+
+### Monitoring & Analytics
+
+- [Monitoring Guide](assets/docs/MONITORING.md) - OpenTelemetry setup and dashboards
+- [Analytics Guide](assets/docs/ANALYTICS.md) - S3 data lake and Athena SQL queries
+
+### Identity Provider Setup
+
+- [Okta](assets/docs/providers/okta-setup.md)
+- [Microsoft Entra ID (Azure AD)](assets/docs/providers/microsoft-entra-id-setup.md)
+- [Auth0](assets/docs/providers/auth0-setup.md)
+
+## License
+
+This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
